@@ -1,0 +1,20 @@
+#python virtual env
+venv/
+.venv/
+env/
+
+#env vars and secrets
+.env
+.env.*
+!.env.example
+
+#python cache
+__pycache__/
+*.py[cod]
+
+#OS files
+.DS_Store
+.streamlit/secrets.toml
+
+#Local model files
+*.gguf

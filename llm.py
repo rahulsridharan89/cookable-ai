@@ -1,10 +1,13 @@
 """Gemini integration. Kept separate so recipe retrieval can be added later."""
 
 from google import genai
+from google.genai.errors import APIError
 from google.genai import types
 from pydantic import ValidationError
 import re
+import time
 from typing import Optional
+import httpx
 
 from config import MODEL_NAME
 from prompts import build_prompt
@@ -99,6 +102,18 @@ def generate_recipes(inputs: dict, api_key: str, variation: int = 0) -> RecipeSu
                 "complete JSON object with exactly three recipes, at most two missing "
                 "ingredients per recipe, and a substitute for each missing ingredient."
             )
+        except APIError as exc:
+            last_error = exc
+            if attempt == 0 and exc.code in {429, 500, 502, 503, 504}:
+                time.sleep(2)
+                continue
+            raise
+        except (httpx.TimeoutException, httpx.NetworkError) as exc:
+            last_error = exc
+            if attempt == 0:
+                time.sleep(2)
+                continue
+            raise
         except (ValueError, TypeError) as exc:
             last_error = exc
             if attempt == 0:

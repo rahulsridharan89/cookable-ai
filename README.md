@@ -1,4 +1,4 @@
-# CookableAI
+# Cookable
 
 A beginner-friendly Streamlit app that suggests recipes from ingredients at home using the Google Gemini API.
 

@@ -1,4 +1,4 @@
-"""Live Gemini checks for five CookableAI baseline scenarios.
+"""Live Gemini checks for five Cookable baseline scenarios.
 
 Run with: .venv/bin/python tests/run_scenarios.py
 This uses GEMINI_API_KEY from the project .env and sends only synthetic inputs.

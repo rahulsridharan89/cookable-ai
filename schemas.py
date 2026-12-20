@@ -24,6 +24,9 @@ class Recipe(BaseModel):
     ingredients: list[Ingredient] = Field(min_length=1)
     why_this_fits: str
     steps: list[str] = Field(min_length=1)
+    source_name: str = Field(default="", description="Name of the retrieved source recipe")
+    source_url: str = Field(default="", description="URL of the retrieved source recipe")
+    image_url: str = Field(default="", description="Recipe image URL from the retrieved source")
 
     @field_validator("ingredients")
     @classmethod

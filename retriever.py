@@ -1,0 +1,293 @@
+"""Filtered BM25, Pinecone vector, and LangChain ensemble recipe retrieval."""
+
+from __future__ import annotations
+
+import os
+import re
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Optional, Sequence
+
+import pandas as pd
+from dotenv import load_dotenv
+
+from config import (
+    BM25_K,
+    EMBED_MODEL,
+    FINAL_TOP_K_FORM,
+    HYBRID_WEIGHTS,
+    MIN_SCORE,
+    PINECONE_INDEX,
+    VECTOR_K,
+)
+from ingest import recipe_text, stable_recipe_id
+from synonyms import expand_query, matching_synonyms
+
+
+ROOT = Path(__file__).resolve().parent
+CSV_PATH = ROOT / "data" / "recipes_clean.csv"
+
+
+def tokenize(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.casefold())
+
+
+def _diet_values(diet: Optional[str | Sequence[str]]) -> tuple[str, ...]:
+    if diet is None:
+        return ()
+    values = (diet,) if isinstance(diet, str) else tuple(diet)
+    return tuple(sorted({str(value).strip().casefold() for value in values if str(value).strip()}))
+
+
+def pinecone_metadata_filter(
+    diet: Optional[str | Sequence[str]] = None,
+    max_total_time: Optional[float] = None,
+) -> Optional[dict[str, Any]]:
+    """Build a Pinecone metadata filter for the requested diet and time."""
+    clauses: list[dict[str, Any]] = []
+    diets = _diet_values(diet)
+    if len(diets) == 1:
+        clauses.append({"diet": {"$eq": diets[0]}})
+    elif diets:
+        clauses.append({"diet": {"$in": list(diets)}})
+    if max_total_time is not None:
+        clauses.append({"total_time": {"$lte": float(max_total_time)}})
+    if not clauses:
+        return None
+    return clauses[0] if len(clauses) == 1 else {"$and": clauses}
+
+
+@lru_cache(maxsize=1)
+def _records() -> tuple[dict[str, Any], ...]:
+    if not CSV_PATH.is_file():
+        raise FileNotFoundError(f"Cleaned recipe data not found: {CSV_PATH}")
+    frame = pd.read_csv(CSV_PATH).fillna("")
+    records = []
+    for _, row in frame.iterrows():
+        _, full_text, fields = recipe_text(row)
+        search_text = f"Name: {fields['name']}\nIngredients: {fields['ingredients']}"
+        aliases = matching_synonyms(f"{fields['name']} {fields['ingredients']}")
+        if aliases:
+            search_text += f" | also: {', '.join(aliases)}"
+        records.append(
+            {
+                "recipe_id": stable_recipe_id(fields["name"], fields["url"]),
+                "name": fields["name"],
+                "url": fields["url"],
+                "image_url": fields["image_url"],
+                "full_text": full_text,
+                "search_text": search_text,
+                "diet": fields["diet"],
+                "total_time": fields["total_time"],
+            }
+        )
+    return tuple(records)
+
+
+def _matches_filters(
+    record: dict[str, Any], diets: tuple[str, ...], max_total_time: Optional[float]
+) -> bool:
+    if diets and str(record.get("diet", "")).strip().casefold() not in diets:
+        return False
+    if max_total_time is not None:
+        try:
+            if float(record.get("total_time", "")) > float(max_total_time):
+                return False
+        except (TypeError, ValueError):
+            return False
+    return True
+
+
+@lru_cache(maxsize=32)
+def _bm25_retriever(
+    diets: tuple[str, ...], max_total_time: Optional[float], k: int
+):
+    from langchain_community.retrievers import BM25Retriever
+    from langchain_core.documents import Document
+
+    documents = [
+        Document(
+            page_content=record["search_text"],
+            metadata=record,
+        )
+        for record in _records()
+        if _matches_filters(record, diets, max_total_time)
+    ]
+    if not documents:
+        return None
+    return BM25Retriever.from_documents(documents, k=k, preprocess_func=tokenize)
+
+
+@lru_cache(maxsize=1)
+def _vector_store():
+    load_dotenv(ROOT / ".env")
+    api_key = os.getenv("PINECONE_API_KEY", "").strip()
+    if not api_key or api_key.lower().startswith("your_"):
+        raise RuntimeError("PINECONE_API_KEY is missing from the project .env file.")
+    os.environ["PINECONE_API_KEY"] = api_key
+
+    from langchain_huggingface import HuggingFaceEmbeddings
+    from langchain_pinecone import PineconeVectorStore
+
+    embeddings = HuggingFaceEmbeddings(
+        model=EMBED_MODEL,
+        model_kwargs={"device": "cpu"},
+        encode_kwargs={"normalize_embeddings": True},
+        show_progress=False,
+    )
+    return PineconeVectorStore.from_existing_index(
+        index_name=PINECONE_INDEX,
+        embedding=embeddings,
+        text_key="full_text",
+    )
+
+
+def vector_search(
+    query: str,
+    k: int = VECTOR_K,
+    diet: Optional[str | Sequence[str]] = None,
+    max_total_time: Optional[float] = None,
+    use_synonyms: bool = True,
+) -> list[tuple[Any, float]]:
+    """Search Pinecone and return documents with cosine similarity scores."""
+    search_query = expand_query(query) if use_synonyms else query
+    matches = _vector_store().similarity_search_with_score(
+        search_query,
+        k=k,
+        filter=pinecone_metadata_filter(diet=diet, max_total_time=max_total_time),
+    )
+    if MIN_SCORE is None:
+        return [(document, float(score)) for document, score in matches]
+    return [
+        (document, float(score))
+        for document, score in matches
+        if float(score) >= MIN_SCORE
+    ]
+
+
+def bm25_search(
+    query: str,
+    k: int = BM25_K,
+    diet: Optional[str | Sequence[str]] = None,
+    max_total_time: Optional[float] = None,
+) -> list[Any]:
+    """Run local BM25 over name, ingredients, and their synonyms."""
+    search_query = expand_query(query)
+    diets = _diet_values(diet)
+    retriever = _bm25_retriever(diets, max_total_time, k)
+    if retriever is None:
+        return []
+    search_documents = retriever.invoke(search_query)
+    from langchain_core.documents import Document
+
+    return [
+        Document(
+            page_content=document.metadata.get("full_text", document.page_content),
+            metadata=document.metadata,
+        )
+        for document in search_documents
+    ]
+
+
+def _static_retriever(documents: list[Any]):
+    """Adapt a scored search result list for EnsembleRetriever without rerunning it."""
+    from langchain_core.callbacks import CallbackManagerForRetrieverRun
+    from langchain_core.documents import Document
+    from langchain_core.retrievers import BaseRetriever
+    from pydantic import PrivateAttr
+
+    class StaticResultRetriever(BaseRetriever):
+        _documents: list[Document] = PrivateAttr(default_factory=list)
+
+        def __init__(self, results: list[Document]):
+            super().__init__()
+            self._documents = list(results)
+
+        def _get_relevant_documents(
+            self,
+            query: str,
+            *,
+            run_manager: CallbackManagerForRetrieverRun,
+        ) -> list[Document]:
+            return self._documents
+
+    return StaticResultRetriever(documents)
+
+
+def hybrid_search(
+    query: str,
+    k: int = FINAL_TOP_K_FORM,
+    bm25_k: int = BM25_K,
+    vector_k: int = VECTOR_K,
+    diet: Optional[str | Sequence[str]] = None,
+    max_total_time: Optional[float] = None,
+) -> list[dict[str, Any]]:
+    """Fuse BM25 and synonym-expanded Pinecone results with LangChain RRF."""
+    from langchain.retrievers import EnsembleRetriever
+    from langchain_core.documents import Document
+
+    search_query = expand_query(query)
+    bm25_documents = bm25_search(
+        search_query, k=bm25_k, diet=diet, max_total_time=max_total_time
+    )
+    vector_matches = vector_search(
+        search_query,
+        k=vector_k,
+        diet=diet,
+        max_total_time=max_total_time,
+        use_synonyms=False,
+    )
+    vector_documents = [document for document, _ in vector_matches]
+
+    bm25_ranks = {
+        document.metadata["recipe_id"]: rank
+        for rank, document in enumerate(bm25_documents, start=1)
+        if document.metadata.get("recipe_id")
+    }
+    vector_ranks = {
+        document.metadata["recipe_id"]: rank
+        for rank, document in enumerate(vector_documents, start=1)
+        if document.metadata.get("recipe_id")
+    }
+    vector_scores = {
+        document.metadata["recipe_id"]: score
+        for document, score in vector_matches
+        if document.metadata.get("recipe_id")
+    }
+
+    bm25_weight, vector_weight = HYBRID_WEIGHTS
+    ensemble = EnsembleRetriever(
+        retrievers=[_static_retriever(bm25_documents), _static_retriever(vector_documents)],
+        weights=[bm25_weight, vector_weight],
+        id_key="recipe_id",
+        c=60,
+    )
+    fused_documents = ensemble.invoke(search_query)
+
+    results: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for document in fused_documents:
+        metadata = document.metadata or {}
+        recipe_id = metadata.get("recipe_id")
+        if not recipe_id or recipe_id in seen_ids:
+            continue
+        seen_ids.add(recipe_id)
+        bm25_rank = bm25_ranks.get(recipe_id)
+        vector_rank = vector_ranks.get(recipe_id)
+        score = 0.0
+        if bm25_rank is not None:
+            score += bm25_weight / (60 + bm25_rank)
+        if vector_rank is not None:
+            score += vector_weight / (60 + vector_rank)
+        results.append(
+            {
+                "recipe_id": recipe_id,
+                "name": metadata.get("name", ""),
+                "url": metadata.get("url", ""),
+                "image_url": metadata.get("image_url", ""),
+                "score": score,
+                "vector_score": vector_scores.get(recipe_id),
+                "full_text": metadata.get("full_text") or document.page_content,
+            }
+        )
+    return results[:k]

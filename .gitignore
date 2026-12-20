@@ -8,6 +8,9 @@ env/
 .env.*
 !.env.example
 
+# RAG source data
+data/
+
 #python cache
 __pycache__/
 *.py[cod]

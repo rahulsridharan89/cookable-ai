@@ -2,13 +2,26 @@
 
 import base64
 import html
+import os
+import re
 import streamlit as st
 from dotenv import load_dotenv
 from google.genai.errors import APIError
+import httpx
 from pathlib import Path
+from typing import Optional
+from urllib.parse import quote_plus
 
-from config import APP_TITLE
-from llm import RecipeGenerationError, RequestConflictError, generate_recipes
+from config import APP_TITLE, FINAL_TOP_K_CHAT, FINAL_TOP_K_FORM, MIN_SCORE, RAG_SETTINGS
+from llm import (
+    NO_CHAT_ANSWER,
+    RecipeGenerationError,
+    RequestConflictError,
+    generate_fallback_recipe,
+    generate_chat_answer,
+    generate_rag_recipes,
+)
+from retriever import hybrid_search
 
 # Reread .env on Streamlit reruns so a newly added key takes effect without restart.
 load_dotenv(override=True)
@@ -27,6 +40,18 @@ HEADER_LOGO_DATA = base64.b64encode(HEADER_LOGO_PATH.read_bytes()).decode("ascii
 HEADER_LOGO_DATA_URI = f"data:image/svg+xml;base64,{HEADER_LOGO_DATA}"
 
 st.set_page_config(page_title=APP_TITLE, page_icon="🥘", layout="wide")
+
+
+@st.cache_resource
+def print_rag_settings() -> bool:
+    """Print configuration once per Streamlit server process."""
+    print("Cookable RAG settings:")
+    for setting, value in RAG_SETTINGS.items():
+        print(f"  {setting}={value}")
+    return True
+
+
+print_rag_settings()
 
 st.markdown(
     """
@@ -289,6 +314,39 @@ def parse_items(text: str) -> list[str]:
     return [part.strip() for line in text.splitlines() for part in line.split(",") if part.strip()]
 
 
+def build_recipe_query(request_data: dict) -> str:
+    """Combine available ingredients and meal preferences into a search query."""
+    ingredients = request_data.get("fridge_items", []) + request_data.get("pantry_staples", [])
+    preferences = list(ingredients)
+    preferences.extend(request_data.get("diet_restrictions", []))
+    preferences.append(request_data.get("meal_type", ""))
+    cuisine = request_data.get("cuisine", "Any")
+    if cuisine and cuisine != "Any":
+        preferences.append(cuisine)
+    health_goal = request_data.get("health_goal")
+    if health_goal:
+        preferences.append(health_goal)
+    time_limit = request_data.get("time_available_minutes")
+    if time_limit and time_limit != "60+":
+        preferences.append(f"under {time_limit} minutes")
+    return " ".join(str(value).strip() for value in preferences if str(value).strip())
+
+
+CHAT_QUERY_FILLER = {
+    "a", "about", "an", "are", "can", "could", "do", "does", "for", "from",
+    "how", "i", "in", "is", "it", "long", "make", "me", "my", "need", "of",
+    "should", "the", "to", "what", "when", "where", "which", "who", "why",
+    "with", "would", "you",
+}
+
+
+def build_chat_search_query(question: str, diet_restrictions: list[str]) -> str:
+    """Keep the question's cooking terms and drop conversational filler for retrieval."""
+    terms = re.findall(r"[a-z0-9]+", question.casefold())
+    focused_terms = [term for term in terms if term not in CHAT_QUERY_FILLER]
+    return " ".join(focused_terms + diet_restrictions)
+
+
 def use_sample_ingredients(items: str, meal: str, available_time: str, cuisine: str) -> None:
     st.session_state["fridge_text"] = items
     st.session_state["meal_type"] = meal
@@ -301,7 +359,22 @@ def toggle_theme() -> None:
     st.session_state["dark_mode"] = not st.session_state.get("dark_mode", False)
 
 
-def render_recipe(recipe, rank: int, generation: int) -> None:
+@st.cache_data(ttl=3600, max_entries=128, show_spinner=False)
+def fetch_recipe_image(image_url: str) -> Optional[bytes]:
+    """Return image bytes or None when a recipe image is absent or unavailable."""
+    if not image_url:
+        return None
+    try:
+        response = httpx.get(image_url, timeout=4.0, follow_redirects=True)
+        content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
+        if response.status_code == 200 and content_type.startswith("image/"):
+            return response.content
+    except httpx.HTTPError:
+        return None
+    return None
+
+
+def render_recipe(recipe, rank: int, generation: int, ai_suggestion: bool = False) -> None:
     score_class = (
         "recipe-score-green" if recipe.match_score >= 80
         else "recipe-score-amber" if recipe.match_score >= 50
@@ -312,6 +385,13 @@ def render_recipe(recipe, rank: int, generation: int) -> None:
     missing = [item for item in recipe.ingredients if not item.available]
 
     with st.container(key=f"recipe-card-{generation}-{rank}"):
+        image_bytes = fetch_recipe_image(recipe.image_url)
+        if image_bytes:
+            st.image(image_bytes, use_container_width=True)
+        else:
+            st.image(str(HEADER_LOGO_PATH), use_container_width=True)
+        if ai_suggestion:
+            st.markdown("**AI suggestion (not from the recipe database)**")
         st.markdown(
             f"""
             <div class="recipe-card-heading">
@@ -325,6 +405,18 @@ def render_recipe(recipe, rank: int, generation: int) -> None:
             """,
             unsafe_allow_html=True,
         )
+        if recipe.source_name and recipe.source_url:
+            st.markdown(
+                f'<a href="{html.escape(recipe.source_url, quote=True)}" '
+                f'target="_blank" rel="noopener noreferrer">Source: '
+                f'{html.escape(recipe.source_name)}</a>',
+                unsafe_allow_html=True,
+            )
+        youtube_url = (
+            "https://www.youtube.com/results?search_query="
+            + quote_plus(f"{recipe.name} recipe")
+        )
+        st.link_button("Watch on YouTube", youtube_url, use_container_width=True)
         if missing:
             missing_items = "".join(
                 "<li>"
@@ -461,46 +553,49 @@ with inputs_column:
     )
 
 with results_column:
-    if not st.session_state.get("request_data") and not st.session_state.get("recipes"):
-        with st.container(key="getting-started-panel"):
-            st.markdown("### What’s cooking tonight?")
-            st.markdown(
-                '<p class="getting-started-copy">Tell me what\'s in your fridge and I\'ll suggest 3 dishes you can make.</p>',
-                unsafe_allow_html=True,
-            )
-            step_columns = st.columns(3)
-            steps = [
-                ("🧊", "1. Add ingredients", "List fresh, frozen, or leftover items."),
-                ("🎚️", "2. Set preferences", "Choose a diet, time, and cuisine."),
-                ("👩‍🍳", "3. Get 3 dishes", "Pick an idea and get cooking."),
-            ]
-            for column, (icon, title, copy) in zip(step_columns, steps):
-                with column:
-                    st.markdown(
-                        f'<div class="getting-started-step"><div class="getting-started-icon">{icon}</div><p class="getting-started-step-title">{title}</p><p class="getting-started-step-copy">{copy}</p></div>',
-                        unsafe_allow_html=True,
-                    )
-            st.markdown('<p class="sample-prompt-label">Not sure where to start? Try one:</p>', unsafe_allow_html=True)
-            sample_columns = st.columns(3)
-            samples = [
-                ("Spinach, paneer, tomatoes", "spinach, paneer, tomatoes", "Dinner", "30 min", "Indian"),
-                ("Eggs, onions, bread", "eggs, onions, bread", "Breakfast", "15 min", "Any"),
-                ("Leftover rice, peas, carrots", "leftover rice, peas, carrots", "Lunch", "30 min", "Indo-Chinese"),
-            ]
-            for index, (label, items, meal_type, available_time, cuisine) in enumerate(samples):
-                with sample_columns[index]:
-                    st.button(
-                        label,
-                        key=f"sample-ingredients-{index}",
-                        use_container_width=True,
-                        on_click=use_sample_ingredients,
-                        args=(items, meal_type, available_time, cuisine),
-                    )
+    recipe_tab, chef_tab = st.tabs(["Recipes", "Ask the chef"])
+    with recipe_tab:
+        if not st.session_state.get("request_data") and not st.session_state.get("recipes"):
+            with st.container(key="getting-started-panel"):
+                st.markdown("### What’s cooking tonight?")
+                st.markdown(
+                    '<p class="getting-started-copy">Tell me what\'s in your fridge and I\'ll suggest 3 dishes you can make.</p>',
+                    unsafe_allow_html=True,
+                )
+                step_columns = st.columns(3)
+                steps = [
+                    ("🧊", "1. Add ingredients", "List fresh, frozen, or leftover items."),
+                    ("🎚️", "2. Set preferences", "Choose a diet, time, and cuisine."),
+                    ("👩‍🍳", "3. Get 3 dishes", "Pick an idea and get cooking."),
+                ]
+                for column, (icon, title, copy) in zip(step_columns, steps):
+                    with column:
+                        st.markdown(
+                            f'<div class="getting-started-step"><div class="getting-started-icon">{icon}</div><p class="getting-started-step-title">{title}</p><p class="getting-started-step-copy">{copy}</p></div>',
+                            unsafe_allow_html=True,
+                        )
+                st.markdown('<p class="sample-prompt-label">Not sure where to start? Try one:</p>', unsafe_allow_html=True)
+                sample_columns = st.columns(3)
+                samples = [
+                    ("Spinach, paneer, tomatoes", "spinach, paneer, tomatoes", "Dinner", "30 min", "Indian"),
+                    ("Eggs, onions, bread", "eggs, onions, bread", "Breakfast", "15 min", "Any"),
+                    ("Leftover rice, peas, carrots", "leftover rice, peas, carrots", "Lunch", "30 min", "Indo-Chinese"),
+                ]
+                for index, (label, items, meal_type, available_time, cuisine) in enumerate(samples):
+                    with sample_columns[index]:
+                        st.button(
+                            label,
+                            key=f"sample-ingredients-{index}",
+                            use_container_width=True,
+                            on_click=use_sample_ingredients,
+                            args=(items, meal_type, available_time, cuisine),
+                        )
 
 sample_submitted = st.session_state.pop("sample_fridge_request", False)
 empty_submission = False
 if submitted or sample_submitted:
     st.session_state.pop("recipes", None)
+    st.session_state.pop("retrieval_fallback", None)
     st.session_state.pop("request_data", None)
     fridge_items = parse_items(fridge_text)
     extra_pantry = parse_items(extra_pantry_text)
@@ -525,21 +620,43 @@ if empty_submission:
     with inputs_column:
         st.warning("Add at least one fridge item or pantry staple first.")
 
-with results_column:
+with recipe_tab:
     if st.session_state.get("generate"):
-        api_key = __import__("os").environ.get("GEMINI_API_KEY", "").strip()
+        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
         if not api_key or "your_api_key_here" in api_key.lower():
             st.session_state.generate = False
             st.error("Gemini API key is not set yet. Open the .env file, replace your_api_key_here on the GEMINI_API_KEY= line with your key from Google AI Studio, save, then click Suggest recipes again.")
         else:
             try:
                 with st.spinner("Finding recipes that fit what you have…"):
-                    suggestions = generate_recipes(
-                        st.session_state.request_data,
-                        api_key,
-                        st.session_state.variation,
+                    request_data = st.session_state.request_data
+                    time_limit = request_data["time_available_minutes"]
+                    max_total_time = None if time_limit == "60+" else float(time_limit)
+                    retrieved = hybrid_search(
+                        build_recipe_query(request_data),
+                        k=FINAL_TOP_K_FORM,
+                        diet=request_data.get("diet_restrictions") or None,
+                        max_total_time=max_total_time,
                     )
-                st.session_state.recipes = suggestions.recipes
+                    vector_scores = [
+                        float(recipe["vector_score"])
+                        for recipe in retrieved
+                        if recipe.get("vector_score") is not None
+                    ]
+                    best_score = max(vector_scores, default=0.0)
+                    if retrieved and best_score >= MIN_SCORE:
+                        suggestions = generate_rag_recipes(
+                            request_data,
+                            retrieved,
+                            api_key,
+                            st.session_state.variation,
+                        )
+                        st.session_state.recipes = suggestions.recipes
+                        st.session_state.retrieval_fallback = False
+                    else:
+                        fallback = generate_fallback_recipe(request_data, api_key)
+                        st.session_state.recipes = [fallback]
+                        st.session_state.retrieval_fallback = True
                 st.session_state.generate = False
                 st.rerun()
             except RequestConflictError as exc:
@@ -569,11 +686,87 @@ with results_column:
                     st.code(str(exc))
 
     if st.session_state.get("recipes"):
+        if st.session_state.get("retrieval_fallback"):
+            st.info("I couldn't find a close match in my recipe collection")
         st.subheader("Your recipe ideas")
         for number, recipe in enumerate(st.session_state.recipes, start=1):
-            render_recipe(recipe, number, st.session_state.recipe_generation)
+            render_recipe(
+                recipe,
+                number,
+                st.session_state.recipe_generation,
+                ai_suggestion=st.session_state.get("retrieval_fallback", False),
+            )
         if st.button("Regenerate for different ideas", use_container_width=True):
             st.session_state.variation += 1
             st.session_state.recipe_generation += 1
             st.session_state.generate = True
             st.rerun()
+
+with chef_tab:
+    st.markdown("Ask a question about cooking techniques, ingredients, or recipes in the collection.")
+    st.caption("Answers use retrieved recipes and respect the diet restrictions you selected.")
+    st.session_state.setdefault("chef_chat_history", [])
+    if st.button("Clear chat", key="clear-chef-chat"):
+        st.session_state.chef_chat_history = []
+        st.rerun()
+
+    for message in st.session_state.chef_chat_history:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+            if message.get("sources"):
+                with st.expander("Sources"):
+                    for source in message["sources"]:
+                        source_name = html.escape(source.get("name", "Recipe"))
+                        source_url = html.escape(source.get("url", ""), quote=True)
+                        if source_url:
+                            st.markdown(
+                                f'<a href="{source_url}" target="_blank" '
+                                f'rel="noopener noreferrer">{source_name}</a>',
+                                unsafe_allow_html=True,
+                            )
+                        else:
+                            st.markdown(source_name)
+
+    question = st.chat_input("Ask the chef…", key="chef-chat-input")
+    if question:
+        chat_history = st.session_state.chef_chat_history
+        st.session_state.chef_chat_history = chat_history + [
+            {"role": "user", "content": question}
+        ]
+        selected_diets = list(st.session_state.get("diet_restrictions", []))
+        query = build_chat_search_query(question, selected_diets)
+        try:
+            with st.spinner("Searching your recipe collection…"):
+                sources = hybrid_search(
+                    query,
+                    k=FINAL_TOP_K_CHAT,
+                    diet=selected_diets or None,
+                )
+                best_score = max(
+                    (float(source["vector_score"]) for source in sources
+                     if source.get("vector_score") is not None),
+                    default=0.0,
+                )
+                answer = (
+                    NO_CHAT_ANSWER
+                    if not sources or best_score < MIN_SCORE
+                    else generate_chat_answer(
+                        question,
+                        sources,
+                        selected_diets,
+                        history=chat_history[-6:],
+                    )
+                )
+            st.session_state.chef_chat_history.append(
+                {"role": "assistant", "content": answer, "sources": sources}
+            )
+            st.rerun()
+        except Exception as exc:
+            st.session_state.chef_chat_history.append(
+                {
+                    "role": "assistant",
+                    "content": "I couldn't reach the recipe assistant just now. Please try again.",
+                    "sources": [],
+                }
+            )
+            st.error(f"Chat request failed: {exc}")

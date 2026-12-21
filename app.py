@@ -2,7 +2,6 @@
 
 import base64
 import html
-import os
 import re
 import streamlit as st
 from dotenv import load_dotenv
@@ -12,7 +11,18 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote_plus
 
-from config import APP_TITLE, FINAL_TOP_K_CHAT, FINAL_TOP_K_FORM, MIN_SCORE, RAG_SETTINGS
+from config import (
+    APP_TITLE,
+    FINAL_TOP_K_CHAT,
+    FINAL_TOP_K_FORM,
+    MIN_SCORE,
+    RAG_SETTINGS,
+    USE_AGENT,
+    get_llm_api_key,
+    get_llm_model,
+    get_llm_provider,
+)
+from chef_agent import ChefAgentError, run_chef_agent
 from llm import (
     NO_CHAT_ANSWER,
     RecipeGenerationError,
@@ -45,6 +55,8 @@ st.set_page_config(page_title=APP_TITLE, page_icon="🥘", layout="wide")
 @st.cache_resource
 def print_rag_settings() -> bool:
     """Print configuration once per Streamlit server process."""
+    provider = get_llm_provider()
+    print(f"Cookable LLM provider={provider} model={get_llm_model(provider)}")
     print("Cookable RAG settings:")
     for setting, value in RAG_SETTINGS.items():
         print(f"  {setting}={value}")
@@ -315,8 +327,8 @@ def parse_items(text: str) -> list[str]:
 
 
 def build_recipe_query(request_data: dict) -> str:
-    """Combine available ingredients and meal preferences into a search query."""
-    ingredients = request_data.get("fridge_items", []) + request_data.get("pantry_staples", [])
+    """Prioritize fridge ingredients; use pantry staples when the fridge is empty."""
+    ingredients = request_data.get("fridge_items", []) or request_data.get("pantry_staples", [])
     preferences = list(ingredients)
     preferences.extend(request_data.get("diet_restrictions", []))
     preferences.append(request_data.get("meal_type", ""))
@@ -326,9 +338,6 @@ def build_recipe_query(request_data: dict) -> str:
     health_goal = request_data.get("health_goal")
     if health_goal:
         preferences.append(health_goal)
-    time_limit = request_data.get("time_available_minutes")
-    if time_limit and time_limit != "60+":
-        preferences.append(f"under {time_limit} minutes")
     return " ".join(str(value).strip() for value in preferences if str(value).strip())
 
 
@@ -622,10 +631,12 @@ if empty_submission:
 
 with recipe_tab:
     if st.session_state.get("generate"):
-        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-        if not api_key or "your_api_key_here" in api_key.lower():
+        provider = get_llm_provider()
+        api_key = get_llm_api_key(provider)
+        key_name = "OPENROUTER_API_KEY" if provider == "openrouter" else "GEMINI_API_KEY"
+        if not api_key or "your_" in api_key.casefold():
             st.session_state.generate = False
-            st.error("Gemini API key is not set yet. Open the .env file, replace your_api_key_here on the GEMINI_API_KEY= line with your key from Google AI Studio, save, then click Suggest recipes again.")
+            st.error(f"{key_name} is not set. Add your {key_name} value to the project .env file, save it, then try again.")
         else:
             try:
                 with st.spinner("Finding recipes that fit what you have…"):
@@ -637,6 +648,7 @@ with recipe_tab:
                         k=FINAL_TOP_K_FORM,
                         diet=request_data.get("diet_restrictions") or None,
                         max_total_time=max_total_time,
+                        preferred_ingredients=request_data.get("fridge_items") or None,
                     )
                     vector_scores = [
                         float(recipe["vector_score"])
@@ -667,21 +679,22 @@ with recipe_tab:
                 st.error("I couldn’t create valid recipes this time. Please try again in a moment.")
             except APIError as exc:
                 st.session_state.generate = False
+                provider_label = get_llm_provider().title()
                 status = (exc.status or "").upper()
                 detail = (exc.message or "").lower()
                 if exc.code == 429 or status == "RESOURCE_EXHAUSTED":
-                    st.error("Gemini is rate-limiting requests or the free-tier quota is temporarily exhausted. Wait a little, then try again.")
+                    st.error(f"{provider_label} is rate-limiting requests or the quota is temporarily exhausted. Wait a little, then try again.")
                 elif exc.code in {401, 403} or "api_key_invalid" in detail or "api key not valid" in detail:
-                    st.error("Gemini rejected the API key. Check that the key in .env is active and belongs to a Gemini API project.")
+                    st.error(f"{provider_label} rejected the API key. Check the provider key in .env.")
                 elif exc.code >= 500:
-                    st.error("Gemini is temporarily unavailable. Please wait a moment and try again.")
+                    st.error(f"{provider_label} is temporarily unavailable. Please wait a moment and try again.")
                 else:
                     st.error("Gemini returned an API error. Review the technical details below, then try again.")
                 with st.expander("Technical details"):
                     st.code(f"HTTP {exc.code} · {exc.status or 'API error'}: {exc.message or 'No further details'}")
             except Exception as exc:
                 st.session_state.generate = False
-                st.error("Cookable couldn’t connect to Gemini. Check your internet connection, then try again.")
+                st.error(f"Cookable couldn’t connect to {get_llm_provider().title()}. Check your internet connection, then try again.")
                 with st.expander("Technical details"):
                     st.code(str(exc))
 
@@ -713,6 +726,11 @@ with chef_tab:
     for message in st.session_state.chef_chat_history:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
+            if message.get("tool_calls"):
+                with st.expander("How I found this"):
+                    for call_number, call in enumerate(message["tool_calls"], start=1):
+                        st.markdown(f"**{call_number}. `{call['tool']}`**")
+                        st.json(call.get("inputs", {}))
             if message.get("sources"):
                 with st.expander("Sources"):
                     for source in message["sources"]:
@@ -737,28 +755,54 @@ with chef_tab:
         query = build_chat_search_query(question, selected_diets)
         try:
             with st.spinner("Searching your recipe collection…"):
-                sources = hybrid_search(
-                    query,
-                    k=FINAL_TOP_K_CHAT,
-                    diet=selected_diets or None,
-                )
-                best_score = max(
-                    (float(source["vector_score"]) for source in sources
-                     if source.get("vector_score") is not None),
-                    default=0.0,
-                )
-                answer = (
-                    NO_CHAT_ANSWER
-                    if not sources or best_score < MIN_SCORE
-                    else generate_chat_answer(
+                if USE_AGENT:
+                    agent_result = run_chef_agent(
                         question,
-                        sources,
+                        st.session_state.chef_chat_history[:-1],
                         selected_diets,
-                        history=chat_history[-6:],
+                        get_llm_api_key(),
                     )
-                )
+                    answer = agent_result["answer"]
+                    sources = agent_result["sources"]
+                    tool_calls = agent_result["tool_calls"]
+                else:
+                    sources = hybrid_search(
+                        query,
+                        k=FINAL_TOP_K_CHAT,
+                        diet=selected_diets or None,
+                    )
+                    best_score = max(
+                        (float(source["vector_score"]) for source in sources
+                         if source.get("vector_score") is not None),
+                        default=0.0,
+                    )
+                    answer = (
+                        NO_CHAT_ANSWER
+                        if not sources or best_score < MIN_SCORE
+                        else generate_chat_answer(
+                            question,
+                            sources,
+                            selected_diets,
+                            history=chat_history[-6:],
+                        )
+                    )
+                    tool_calls = [
+                        {
+                            "tool": "search_recipes",
+                            "inputs": {
+                                "query": query,
+                                "diet": selected_diets or None,
+                                "max_time": None,
+                            },
+                        }
+                    ]
             st.session_state.chef_chat_history.append(
-                {"role": "assistant", "content": answer, "sources": sources}
+                {
+                    "role": "assistant",
+                    "content": answer,
+                    "sources": sources,
+                    "tool_calls": tool_calls,
+                }
             )
             st.rerun()
         except Exception as exc:

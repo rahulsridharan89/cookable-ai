@@ -7,6 +7,9 @@ langchain-community
 langchain-pinecone
 langchain-huggingface
 langgraph
+langchain-google-genai>=2.1.12,<3.0
+langchain-openai>=0.3.35,<1.0
+openai>=2.0,<3.0
 pinecone
 sentence-transformers
 rank_bm25

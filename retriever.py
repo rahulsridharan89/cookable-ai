@@ -32,6 +32,36 @@ def tokenize(text: str) -> list[str]:
     return re.findall(r"[a-z0-9]+", text.casefold())
 
 
+def _canonical_search_text(text: str) -> str:
+    """Normalize ingredient words enough to compare singular/plural forms."""
+    words = tokenize(text)
+    normalized = []
+    for word in words:
+        if word.endswith("ies") and len(word) > 4:
+            word = word[:-3] + "y"
+        elif word.endswith("oes") and len(word) > 4:
+            word = word[:-2]
+        elif word.endswith("s") and len(word) > 3 and not word.endswith("ss"):
+            word = word[:-1]
+        normalized.append(word)
+    return " ".join(normalized)
+
+
+def _ingredient_coverage(result: dict[str, Any], ingredients: Sequence[str]) -> int:
+    """Count how many requested fridge ingredients occur in a recipe source."""
+    source = _canonical_search_text(
+        f"{result.get('name', '')} {result.get('full_text', '')}"
+    )
+    padded_source = f" {source} "
+    matched = 0
+    for ingredient in ingredients:
+        aliases = [ingredient, *matching_synonyms(ingredient)]
+        variants = {_canonical_search_text(alias) for alias in aliases if alias.strip()}
+        if any(f" {variant} " in padded_source for variant in variants if variant):
+            matched += 1
+    return matched
+
+
 def _diet_values(diet: Optional[str | Sequence[str]]) -> tuple[str, ...]:
     if diet is None:
         return ()
@@ -221,6 +251,7 @@ def hybrid_search(
     vector_k: int = VECTOR_K,
     diet: Optional[str | Sequence[str]] = None,
     max_total_time: Optional[float] = None,
+    preferred_ingredients: Optional[Sequence[str]] = None,
 ) -> list[dict[str, Any]]:
     """Fuse BM25 and synonym-expanded Pinecone results with LangChain RRF."""
     from langchain.retrievers import EnsembleRetriever
@@ -289,5 +320,13 @@ def hybrid_search(
                 "vector_score": vector_scores.get(recipe_id),
                 "full_text": metadata.get("full_text") or document.page_content,
             }
+        )
+    if preferred_ingredients:
+        results.sort(
+            key=lambda result: (
+                _ingredient_coverage(result, preferred_ingredients),
+                float(result.get("score", 0.0)),
+            ),
+            reverse=True,
         )
     return results[:k]

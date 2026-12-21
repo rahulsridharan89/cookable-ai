@@ -1,11 +1,11 @@
 # Cookable
 
-A beginner-friendly Streamlit app that suggests recipes from ingredients at home using the Google Gemini API.
+A beginner-friendly Streamlit app that suggests recipes from ingredients at home using hybrid retrieval and an LLM provider selected in `.env`.
 
 ## Requirements
 
 - macOS with Python 3 installed
-- An API key from [Google AI Studio](https://aistudio.google.com/app/apikey)
+- An API key from [OpenRouter](https://openrouter.ai/keys) (default) or [Google AI Studio](https://aistudio.google.com/app/apikey) (Gemini fallback)
 
 ## Setup on macOS
 
@@ -19,7 +19,7 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Open `.env` in a text editor and replace `your_api_key_here` with your Gemini API key. Keep the key private; `.env` is excluded from Git.
+Open `.env` in a text editor, set `OPENROUTER_API_KEY` to your OpenRouter key, and keep `LLM_PROVIDER=openrouter`. Keep real keys private; `.env` is excluded from Git. To use Gemini instead, set `LLM_PROVIDER=gemini` and provide `GEMINI_API_KEY`.
 
 ## Run
 
@@ -32,14 +32,15 @@ Streamlit prints a local address (usually `http://localhost:8501`) to open in yo
 
 ## Change the model
 
-Edit `MODEL_NAME` in `config.py`. The default is `gemini-3.8-flash`.
+Set `OPENROUTER_MODEL` in `.env` to change the OpenRouter model. The default is `openai/gpt-oss-120b`. Gemini fallback uses `MODEL_NAME` in `config.py`.
 
 ## Project structure
 
 - `app.py`: Streamlit inputs and recipe cards
 - `config.py`: model and app settings
-- `prompts.py`: recipe instructions sent to Gemini
-- `llm.py`: Gemini API call and one retry for invalid structured output
+- `prompts.py`: prompts for grounded recipe generation and chat
+- `llm.py`: provider-aware generation, JSON/Pydantic validation, retries, and response caching
+- `chef_agent.py`: LangGraph agent tools and provider-backed tool calling
 - `schemas.py`: Pydantic response validation
 
-The LLM integration is isolated so a recipe retrieval step can be added later.
+The LangGraph chef can be disabled with `USE_AGENT=False` in `config.py` to use the earlier RAG chat path.

@@ -75,11 +75,8 @@ def pinecone_metadata_filter(
 ) -> Optional[dict[str, Any]]:
     """Build a Pinecone metadata filter for the requested diet and time."""
     clauses: list[dict[str, Any]] = []
-    diets = _diet_values(diet)
-    if len(diets) == 1:
-        clauses.append({"diet": {"$eq": diets[0]}})
-    elif diets:
-        clauses.append({"diet": {"$in": list(diets)}})
+    # The current source CSV has an empty diet column, so Pinecone metadata
+    # filters for diet would discard every recipe. Diet is checked locally.
     if max_total_time is not None:
         clauses.append({"total_time": {"$lte": float(max_total_time)}})
     if not clauses:
@@ -107,6 +104,7 @@ def _records() -> tuple[dict[str, Any], ...]:
                 "image_url": fields["image_url"],
                 "full_text": full_text,
                 "search_text": search_text,
+                "ingredients": fields["ingredients"],
                 "diet": fields["diet"],
                 "total_time": fields["total_time"],
             }
@@ -117,14 +115,83 @@ def _records() -> tuple[dict[str, Any], ...]:
 def _matches_filters(
     record: dict[str, Any], diets: tuple[str, ...], max_total_time: Optional[float]
 ) -> bool:
-    if diets and str(record.get("diet", "")).strip().casefold() not in diets:
-        return False
+    if diets:
+        declared_diet = str(record.get("diet", "")).strip().casefold()
+        if declared_diet:
+            declared = {part.strip() for part in re.split(r"[,;/|]", declared_diet)}
+            if not set(diets).issubset(declared):
+                return False
+        elif not _ingredients_fit_diets(record.get("ingredients", ""), diets):
+            return False
     if max_total_time is not None:
         try:
             if float(record.get("total_time", "")) > float(max_total_time):
                 return False
         except (TypeError, ValueError):
             return False
+    return True
+
+
+_NON_VEGETARIAN_TERMS = re.compile(
+    r"\b(?:chicken|mutton|lamb|beef|pork|bacon|ham|turkey|duck|fish|seafood|"
+    r"shrimp|prawn|crab|lobster|anchov(?:y|ies)|sardine|tuna|salmon|oyster|"
+    r"clam|mussel|fish sauce|chicken stock|chicken broth|meat stock)\b",
+    re.IGNORECASE,
+)
+_NON_VEGAN_TERMS = re.compile(
+    r"\b(?:milk|cream|butter|ghee|cheese|paneer|yogurt|curd|buttermilk|"
+    r"whey|casein|egg|eggs|honey)\b",
+    re.IGNORECASE,
+)
+_EGG_TERMS = re.compile(r"\b(?:egg|eggs|egg white|egg yolk)\b", re.IGNORECASE)
+_DAIRY_TERMS = re.compile(
+    r"\b(?:milk|cream|butter|ghee|cheese|paneer|yogurt|curd|buttermilk|whey|casein)\b",
+    re.IGNORECASE,
+)
+_GLUTEN_TERMS = re.compile(
+    r"\b(?:wheat|atta|maida|flour|bread|pasta|semolina|sooji|rava|barley|rye|bulgur|couscous)\b",
+    re.IGNORECASE,
+)
+_NUT_TERMS = re.compile(
+    r"\b(?:peanut|groundnut|almond|cashew|pistachio|walnut|pecan|hazelnut|"
+    r"macadamia|pine nut|brazil nut|nut paste)\b",
+    re.IGNORECASE,
+)
+_HIGH_CARB_TERMS = re.compile(
+    r"\b(?:rice|bread|wheat|atta|maida|flour|pasta|noodle|potato|sugar|jaggery|"
+    r"honey|corn|semolina|sooji|rava)\b",
+    re.IGNORECASE,
+)
+_PROTEIN_TERMS = re.compile(
+    r"\b(?:paneer|cheese|tofu|tempeh|egg|eggs|dal|lentil|chickpea|chana|bean|"
+    r"rajma|pea|matar|soy|peanut|almond|cashew|seed|chicken|fish|meat|yogurt|curd)\b",
+    re.IGNORECASE,
+)
+
+
+def _ingredients_fit_diets(ingredients: str, diets: tuple[str, ...]) -> bool:
+    """Infer common diet compatibility from ingredients if source labels are blank."""
+    text = str(ingredients or "")
+    supported = {"vegetarian", "vegan", "eggetarian", "gluten-free", "dairy-free", "nut-free", "low-carb", "high-protein"}
+    if any(diet not in supported for diet in diets):
+        return False
+    if any(diet in {"vegetarian", "vegan", "eggetarian"} for diet in diets):
+        if _NON_VEGETARIAN_TERMS.search(text):
+            return False
+    if "vegetarian" in diets and _EGG_TERMS.search(text):
+        return False
+    if "vegan" in diets and _NON_VEGAN_TERMS.search(text):
+        return False
+    if "dairy-free" in diets and _DAIRY_TERMS.search(text):
+        return False
+    if "gluten-free" in diets and _GLUTEN_TERMS.search(text):
+        return False
+    if "nut-free" in diets and _NUT_TERMS.search(text):
+        return False
+    if "low-carb" in diets and _HIGH_CARB_TERMS.search(text):
+        return False
+    if "high-protein" in diets and not _PROTEIN_TERMS.search(text):
+        return False
     return True
 
 
@@ -262,13 +329,25 @@ def hybrid_search(
     bm25_documents = bm25_search(
         search_query, k=bm25_k, diet=diet, max_total_time=max_total_time
     )
+    diets = _diet_values(diet)
+    local_records = {record["recipe_id"]: record for record in _records()}
     vector_matches = vector_search(
         search_query,
-        k=vector_k,
-        diet=diet,
+        k=vector_k * 3 if diets else vector_k,
+        diet=None,
         max_total_time=max_total_time,
         use_synonyms=False,
     )
+    if diets:
+        vector_matches = [
+            (document, score)
+            for document, score in vector_matches
+            if _matches_filters(
+                local_records.get((document.metadata or {}).get("recipe_id"), {}),
+                diets,
+                max_total_time,
+            )
+        ]
     vector_documents = [document for document, _ in vector_matches]
 
     bm25_ranks = {
@@ -300,6 +379,10 @@ def hybrid_search(
     seen_ids: set[str] = set()
     for document in fused_documents:
         metadata = document.metadata or {}
+        if diets and not _matches_filters(
+            local_records.get(metadata.get("recipe_id"), {}), diets, max_total_time
+        ):
+            continue
         recipe_id = metadata.get("recipe_id")
         if not recipe_id or recipe_id in seen_ids:
             continue
@@ -319,6 +402,10 @@ def hybrid_search(
                 "image_url": metadata.get("image_url", ""),
                 "score": score,
                 "vector_score": vector_scores.get(recipe_id),
+                "ingredient_coverage": _ingredient_coverage(
+                    {"name": metadata.get("name", ""), "full_text": metadata.get("full_text") or document.page_content},
+                    preferred_ingredients or (),
+                ),
                 "full_text": metadata.get("full_text") or document.page_content,
             }
         )

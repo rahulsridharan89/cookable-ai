@@ -213,8 +213,8 @@ def get_stylesheet() -> str:
     }
     .recipe-photo-wrap { position: relative; }
     .recipe-photo-wrap .recipe-score { position: absolute; right: .75rem; top: .7rem; }
-    .recipe-photo-placeholder { align-items: center; background: #F1D9C0; display: flex; justify-content: center; }
-    .recipe-photo-placeholder img { height: 3.25rem; object-fit: contain; width: 3.25rem; }
+    .recipe-photo-placeholder { align-items: center; background-color: #F1D9C0; background-position: center; background-size: cover; display: flex; justify-content: center; }
+    .recipe-photo-placeholder span { background: rgba(35,23,15,.58); border-radius: 999px; color: #fff; font-size: .78rem; font-weight: 600; padding: .4rem .7rem; }
     div[class*="st-key-recipe-card-body-"] { padding: .9rem 1rem 0; }
     .recipe-card-body { padding: .9rem 1rem 0; }
     .recipe-card-heading { align-items: flex-start; display: flex; gap: .45rem; justify-content: space-between; }

@@ -137,6 +137,29 @@ def fetch_recipe_image(image_url: str) -> Optional[bytes]:
     return None
 
 
+@st.dialog("Recipe", width="large")
+def show_recipe_dialog(recipe) -> None:
+    """Show recipe details in a roomy dialog instead of inside a narrow card."""
+    st.markdown(f"## {recipe.name}")
+    st.caption(f"{recipe.cuisine} · {recipe.total_time_minutes} min · Serves {recipe.servings}")
+    ingredients_column, steps_column = st.columns([0.9, 1.1], gap="large")
+    with ingredients_column:
+        st.subheader("Ingredients")
+        for ingredient_index, item in enumerate(recipe.ingredients):
+            st.checkbox(
+                f"{item.quantity} {item.name}",
+                key=f"dialog-recipe-check-{recipe.name}-{ingredient_index}",
+            )
+            if not item.available:
+                st.caption(f"Missing · substitute: {item.substitute or 'none suggested'}")
+    with steps_column:
+        st.subheader("Steps")
+        for index, step in enumerate(recipe.steps, start=1):
+            st.markdown(f"**{index}.** {step}")
+    if recipe.source_name and recipe.source_url:
+        st.markdown(f"[Source: {recipe.source_name}]({recipe.source_url})")
+
+
 def render_recipe(recipe, rank: int, generation: int, ai_suggestion: bool = False) -> None:
     score_class = (
         "recipe-score-green" if recipe.match_score >= 80
@@ -158,8 +181,9 @@ def render_recipe(recipe, rank: int, generation: int, ai_suggestion: bool = Fals
             )
         else:
             photo_markup = (
-                '<div class="recipe-photo recipe-photo-placeholder">'
-                f'<img src="{HEADER_LOGO_DATA_URI}" alt="Cookable logo" />'
+                '<div class="recipe-photo recipe-photo-placeholder" '
+                f'style="background-image:linear-gradient(rgba(35,23,15,.22),rgba(35,23,15,.36)),url(data:image/jpeg;base64,{HERO_IMAGE_DATA})">'
+                '<span>Recipe photo unavailable</span>'
                 "</div>"
             )
         st.markdown(
@@ -184,6 +208,7 @@ def render_recipe(recipe, rank: int, generation: int, ai_suggestion: bool = Fals
                 <span class="recipe-meta-pill">{safe_cuisine}</span>
             </div>
             """,
+            unsafe_allow_html=True,
             )
             if recipe.source_name and recipe.source_url:
                 st.markdown(
@@ -220,20 +245,8 @@ def render_recipe(recipe, rank: int, generation: int, ai_suggestion: bool = Fals
             with st.container(key=f"recipe-actions-{generation}-{rank}"):
                 recipe_action, youtube_action = st.columns([0.72, 1.28], gap="small")
                 with recipe_action:
-                    with st.expander("Recipe"):
-                        st.markdown("**Ingredients**")
-                        for ingredient_index, item in enumerate(recipe.ingredients):
-                            st.checkbox(
-                                f"{item.quantity} {item.name}",
-                                key=f"recipe-check-{generation}-{rank}-{ingredient_index}",
-                            )
-                            if not item.available:
-                                st.caption(f"Missing · substitute: {item.substitute}")
-                        st.markdown("**Steps**")
-                        numbered_steps = "\n".join(
-                            f"{index}. {step}" for index, step in enumerate(recipe.steps, start=1)
-                        )
-                        st.markdown(numbered_steps)
+                    if st.button("Recipe", key=f"open-recipe-{generation}-{rank}", use_container_width=True):
+                        show_recipe_dialog(recipe)
                 with youtube_action:
                     st.link_button("Watch on YouTube", youtube_url, use_container_width=True)
 
@@ -492,7 +505,13 @@ if st.session_state.current_view == "cook":
                             if recipe.get("vector_score") is not None
                         ]
                         best_score = max(vector_scores, default=0.0)
-                        if retrieved and best_score >= MIN_SCORE:
+                        requested_ingredients = request_data.get("fridge_items", []) or request_data.get("pantry_staples", [])
+                        coverage_floor = max(1, (2 * len(requested_ingredients) + 2) // 3)
+                        ingredient_match = any(
+                            recipe.get("ingredient_coverage", 0) >= coverage_floor
+                            for recipe in retrieved
+                        )
+                        if retrieved and (best_score >= MIN_SCORE or ingredient_match):
                             suggestions = generate_rag_recipes(
                                 request_data,
                                 retrieved,

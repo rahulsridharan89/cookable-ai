@@ -35,7 +35,7 @@ logger.propagate = False
 RETRYABLE_STATUS_CODES = {408, 425, 429, 500, 502, 503, 504}
 RETRY_BASE_SECONDS = 1.0
 RETRY_MAX_SECONDS = 8.0
-OPENROUTER_MAX_COMPLETION_TOKENS = 8000
+OPENROUTER_MAX_COMPLETION_TOKENS = 12000
 
 
 class RecipeGenerationError(Exception):
@@ -64,6 +64,29 @@ def _retryable_error(error: Exception) -> bool:
         except (TypeError, ValueError):
             return str(code).upper() in {"RESOURCE_EXHAUSTED", "UNAVAILABLE", "DEADLINE_EXCEEDED"}
     return False
+
+
+def _strict_json_schema(model: type) -> dict:
+    """Convert a Pydantic schema to the strict subset accepted by OpenRouter."""
+    schema = model.model_json_schema()
+
+    def normalize(node):
+        if isinstance(node, list):
+            return [normalize(item) for item in node]
+        if not isinstance(node, dict):
+            return node
+        cleaned = {
+            key: normalize(value)
+            for key, value in node.items()
+            if key not in {"minimum", "maximum", "minItems", "maxItems", "minLength", "maxLength"}
+        }
+        if cleaned.get("type") == "object":
+            properties = cleaned.get("properties", {})
+            cleaned["required"] = list(properties)
+            cleaned["additionalProperties"] = False
+        return cleaned
+
+    return normalize(schema)
 
 
 def _gemini_generate(
@@ -144,6 +167,7 @@ def _openrouter_generate(
     temperature: float,
     system_instruction: Optional[str],
     json_mode: bool,
+    schema_name: Optional[str],
     operation: str,
     max_retries: int,
 ) -> str:
@@ -165,10 +189,21 @@ def _openrouter_generate(
         # Keep recipe JSON responses bounded so a retry cannot leave the UI
         # waiting on an unexpectedly long completion.
         "max_tokens": OPENROUTER_MAX_COMPLETION_TOKENS,
-        "extra_body": {"reasoning": {"effort": "low"}},
+        "extra_body": {
+            "reasoning": {"effort": "low"},
+            "provider": {"require_parameters": True},
+        },
     }
     if json_mode:
-        request["response_format"] = {"type": "json_object"}
+        schema_models = {"Recipe": Recipe, "RecipeSuggestions": RecipeSuggestions}
+        request["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {
+                "name": schema_name.casefold(),
+                "strict": True,
+                "schema": _strict_json_schema(schema_models[schema_name]),
+            },
+        }
 
     for attempt in range(max(0, max_retries) + 1):
         started = time.perf_counter()
@@ -242,6 +277,7 @@ def _cached_provider_generation(
             temperature=temperature,
             system_instruction=system_instruction,
             json_mode=schema_name is not None,
+            schema_name=schema_name,
             operation="structured_generation" if schema_name else "text_generation",
             max_retries=max_retries,
         )
@@ -421,7 +457,7 @@ def _is_user_ingredient(ingredient_name: str, available_items: list[str]) -> boo
 
 
 def _correct_available_flags(payload: dict, inputs: dict) -> dict:
-    """Correct model availability flags only when names match listed items."""
+    """Correct model flags and count an available pantry substitute as available."""
     available_items = [
         str(value).strip()
         for value in inputs.get("fridge_items", []) + inputs.get("pantry_staples", [])
@@ -434,6 +470,19 @@ def _correct_available_flags(payload: dict, inputs: dict) -> dict:
         for ingredient in recipe.get("ingredients", []):
             if _is_user_ingredient(str(ingredient.get("name", "")), available_items):
                 ingredient["available"] = True
+                ingredient["substitute"] = None
+                continue
+            substitute = str(ingredient.get("substitute") or "").strip()
+            pantry_match = next(
+                (item for item in available_items if _is_user_ingredient(substitute, [item])),
+                None,
+            ) if substitute else None
+            if pantry_match:
+                # The returned recipe should name the ingredient actually used,
+                # so its availability and missing count stay consistent.
+                ingredient["name"] = pantry_match
+                ingredient["available"] = True
+                ingredient["substitute"] = None
     return payload
 
 
@@ -582,12 +631,13 @@ def generate_rag_recipes(
 
         if attempt == 0:
             prompt += (
-                "\n\nCorrect the previous JSON. Return exactly three recipes, use only the "
-                "retrieved sources, copy each source URL/name, obey every diet and time "
-                "restriction, and set the requested serving count exactly. Each recipe "
-                "must use a different source recipe and have at most two ingredients "
-                "with available=false; prefer zero. "
-                "Validation feedback from the previous JSON:\n"
+                "\n\nRETRY: Return one compact, valid JSON object only. Do not repeat the "
+                "invalid response. Return exactly three recipes, one distinct retrieved "
+                "source per recipe, and copy each source name and URL exactly. Mark an "
+                "ingredient available=true if it or its listed substitute is in the "
+                "available ingredients. Otherwise include at most two missing ingredients "
+                "per recipe. Keep each recipe within the requested time and servings. "
+                "Validation issue to fix:\n"
                 f"{last_error}"
             )
 

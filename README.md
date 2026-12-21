@@ -70,7 +70,9 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Edit `.env` and set `OPENROUTER_API_KEY` and `PINECONE_API_KEY`. Keep `LLM_PROVIDER=openrouter` and `OPENROUTER_MODEL=openai/gpt-oss-120b` for the default setup. Add `GEMINI_API_KEY` only if you plan to use the Gemini fallback. Never commit `.env` or real keys.
+Edit `.env` and set `OPENROUTER_API_KEY` and `PINECONE_API_KEY`. Keep `LLM_PROVIDER=openrouter` and `OPENROUTER_MODEL=openai/gpt-oss-120b` for the default setup. The same OpenRouter key is used for recipe images; `OPENROUTER_IMAGE_MODEL` defaults to `openai/gpt-image-2.6-flare`. Add `GEMINI_API_KEY` only if you plan to use the Gemini fallback. Never commit `.env` or real keys.
+
+Recipe photos first use the dataset's image URL. If that URL is unavailable, Cookable generates a recipe-specific illustration from the displayed title, cuisine, and ingredients. Generated images are stored under `data/generated_recipe_images/`, which is ignored by Git, and reused for later searches. Each new recipe image uses OpenRouter image credits; generation is optional and the app keeps its local placeholder if the image request fails.
 
 ## Run the data pipeline and app
 

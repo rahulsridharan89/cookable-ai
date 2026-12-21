@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 
 MODEL_NAME = "gemini-3.8-flash"
 OPENROUTER_MODEL = "openai/gpt-oss-120b"
+OPENROUTER_IMAGE_MODEL = "openai/gpt-image-2.6-flare"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_LLM_PROVIDER = "openrouter"
 APP_TITLE = "Cookable"
@@ -54,6 +55,12 @@ def get_llm_api_key(provider: str | None = None) -> str:
     selected_provider = (provider or get_llm_provider()).strip().lower()
     key_name = "OPENROUTER_API_KEY" if selected_provider == "openrouter" else "GEMINI_API_KEY"
     return os.getenv(key_name, "").strip()
+
+
+def get_openrouter_image_model() -> str:
+    """Resolve the image model while allowing a local .env override."""
+    load_dotenv(Path(__file__).resolve().parent / ".env")
+    return os.getenv("OPENROUTER_IMAGE_MODEL", OPENROUTER_IMAGE_MODEL).strip() or OPENROUTER_IMAGE_MODEL
 
 RAG_SETTINGS = {
     "PINECONE_INDEX": PINECONE_INDEX,

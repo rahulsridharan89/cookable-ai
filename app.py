@@ -18,6 +18,7 @@ from config import (
     MIN_SCORE,
     RAG_SETTINGS,
     USE_AGENT,
+    get_openrouter_image_model,
     get_llm_api_key,
     get_llm_model,
     get_llm_provider,
@@ -32,6 +33,7 @@ from llm import (
     generate_rag_recipes,
 )
 from retriever import hybrid_search
+from recipe_images import get_or_generate_recipe_image
 from styles import get_stylesheet
 
 # Reread .env on Streamlit reruns so a newly added key takes effect without restart.
@@ -65,6 +67,7 @@ def print_rag_settings() -> bool:
     """Print configuration once per Streamlit server process."""
     provider = get_llm_provider()
     print(f"Cookable LLM provider={provider} model={get_llm_model(provider)}")
+    print(f"Cookable image model={get_openrouter_image_model()}")
     print("Cookable RAG settings:")
     for setting, value in RAG_SETTINGS.items():
         print(f"  {setting}={value}")
@@ -172,9 +175,16 @@ def render_recipe(recipe, rank: int, generation: int, ai_suggestion: bool = Fals
 
     with st.container(key=f"recipe-card-{generation}-{rank}"):
         image_bytes = fetch_recipe_image(recipe.image_url)
+        generated_image = False
+        image_type = "image/png" if ".png" in (recipe.image_url or "").lower() else "image/jpeg"
+        if not image_bytes and get_llm_api_key("openrouter"):
+            with st.spinner("Creating a recipe illustration…"):
+                generated_photo = get_or_generate_recipe_image(recipe)
+            if generated_photo:
+                image_bytes, image_type = generated_photo
+                generated_image = True
         if image_bytes:
             image_data = base64.b64encode(image_bytes).decode("ascii")
-            image_type = "image/png" if ".png" in (recipe.image_url or "").lower() else "image/jpeg"
             photo_markup = (
                 f'<img class="recipe-photo" src="data:{image_type};base64,{image_data}" '
                 f'alt="{safe_name}" />'
@@ -190,6 +200,7 @@ def render_recipe(recipe, rank: int, generation: int, ai_suggestion: bool = Fals
             f"""
             <div class="recipe-photo-wrap">
                 {photo_markup}
+                {'<span class="recipe-generated-label">AI-generated illustration</span>' if generated_image else ''}
                 <span class="recipe-score {score_class}">{recipe.match_score}% match</span>
             </div>
             """,

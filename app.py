@@ -287,7 +287,7 @@ sample_submitted = False
 empty_submission = False
 if st.session_state.current_view == "cook":
     st.markdown(
-        f'<section class="hero-banner" style="--hero-image:url(data:image/jpeg;base64,{HERO_IMAGE_DATA})"><div><h1 class="hero-title">What\'s cooking tonight?</h1><p class="hero-subtitle">Real recipes from what\'s already in your kitchen.</p></div><span class="hero-credit">Hero photo: spices flat lay</span></section>',
+        f'<section class="hero-banner" style="--hero-image:url(data:image/jpeg;base64,{HERO_IMAGE_DATA})"><div><h1 class="hero-title">What\'s cooking tonight?</h1><p class="hero-subtitle">Real recipes from what\'s already in your kitchen.</p></div></section>',
         unsafe_allow_html=True,
     )
 

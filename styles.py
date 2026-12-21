@@ -13,7 +13,7 @@ def get_stylesheet() -> str:
         --border: #EAD9C6;
         --text: #2D2A26;
         --muted: #57514A;
-        --primary: #C2410C;
+        --primary: #E8833A;
         --chip: #FCE7D6;
         --chip-border: #E8833A;
         --chip-text: #7C2D12;
@@ -88,14 +88,13 @@ def get_stylesheet() -> str:
         box-sizing: border-box;
         color: #fff;
         display: flex;
-        height: 190px;
+        height: 260px;
         margin: 0 0 1.5rem;
         padding: 1.7rem 2.3rem;
         position: relative;
     }
     .hero-title { color: #fff; font-size: 2.5rem; font-weight: 700; letter-spacing: -0.04em; line-height: 1.18; margin: 0 0 .5rem; }
-    .hero-subtitle { color: #F7E9DA; font-size: 1.12rem; margin: 0; }
-    .hero-credit { bottom: 1rem; color: rgba(255,255,255,.62); font-size: .75rem; position: absolute; right: 1.35rem; }
+    .hero-subtitle { color: #FFFFFF; font-size: 1.12rem; margin: 0; }
 
     div[class*="st-key-input-card"],
     div[class*="st-key-getting-started-panel"],
@@ -164,7 +163,7 @@ def get_stylesheet() -> str:
         margin-top: .8rem;
     }
 
-    .results-heading { color: var(--text); font-size: 1.22rem; font-weight: 600; margin: .15rem 0 .75rem; }
+    .results-heading { color: var(--text); font-size: 1.1rem; font-weight: 600; margin: .15rem 0 .75rem; }
     div[class*="st-key-getting-started-panel"] { padding: 1.4rem 1.5rem; }
     .getting-started-panel-title { color: var(--text); font-size: 1.4rem; font-weight: 600; margin: 0 0 .25rem; }
     .getting-started-copy, .getting-started-step-copy { color: var(--muted); }
@@ -237,7 +236,7 @@ def get_stylesheet() -> str:
     a { color: #9A3412; }
     @media (max-width: 900px) {
         div[class*="st-key-topbar"] { margin-left: -1rem; margin-right: -1rem; padding-left: 1rem; padding-right: 1rem; }
-        .hero-banner { height: 170px; padding: 1.25rem; }
+        .hero-banner { height: 220px; padding: 1.25rem; }
         .hero-title { font-size: 1.9rem; }
         .hero-subtitle { font-size: .95rem; }
         .cookable-wordmark { font-size: 1.7rem; }

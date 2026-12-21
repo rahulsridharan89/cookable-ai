@@ -66,6 +66,12 @@ def get_stylesheet() -> str:
         background: var(--primary) !important;
         border: 1px solid var(--primary) !important;
         color: #fff !important;
+        -webkit-text-fill-color: #fff !important;
+    }
+    div[class*="st-key-nav-cook-active"] button *,
+    div[class*="st-key-nav-chef-active"] button * {
+        color: #fff !important;
+        -webkit-text-fill-color: #fff !important;
     }
     div[class*="st-key-nav-cook-inactive"] button,
     div[class*="st-key-nav-chef-inactive"] button {
@@ -94,7 +100,7 @@ def get_stylesheet() -> str:
         position: relative;
     }
     .hero-title { color: #fff; font-size: 2.5rem; font-weight: 700; letter-spacing: -0.04em; line-height: 1.18; margin: 0 0 .5rem; }
-    .hero-subtitle { color: #FFFFFF; font-size: 1.12rem; margin: 0; }
+    .hero-subtitle { color: #FFFFFF !important; font-size: 1.12rem; margin: 0; }
 
     div[class*="st-key-input-card"],
     div[class*="st-key-getting-started-panel"],
@@ -161,6 +167,11 @@ def get_stylesheet() -> str:
         font-weight: 700 !important;
         min-height: 3rem !important;
         margin-top: .8rem;
+    }
+    div[class*="st-key-suggest-recipes"] button *,
+    div[class*="st-key-suggest-recipes"] button {
+        color: #fff !important;
+        -webkit-text-fill-color: #fff !important;
     }
 
     .results-heading { color: var(--text); font-size: 1.1rem; font-weight: 600; margin: .15rem 0 .75rem; }

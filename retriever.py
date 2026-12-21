@@ -178,6 +178,7 @@ def vector_search(
     diet: Optional[str | Sequence[str]] = None,
     max_total_time: Optional[float] = None,
     use_synonyms: bool = True,
+    min_score: Optional[float] = MIN_SCORE,
 ) -> list[tuple[Any, float]]:
     """Search Pinecone and return documents with cosine similarity scores."""
     search_query = expand_query(query) if use_synonyms else query
@@ -186,12 +187,12 @@ def vector_search(
         k=k,
         filter=pinecone_metadata_filter(diet=diet, max_total_time=max_total_time),
     )
-    if MIN_SCORE is None:
+    if min_score is None:
         return [(document, float(score)) for document, score in matches]
     return [
         (document, float(score))
         for document, score in matches
-        if float(score) >= MIN_SCORE
+        if float(score) >= min_score
     ]
 
 

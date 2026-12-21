@@ -273,6 +273,7 @@ def _provider_generate(
     temperature: float = 0.2,
     schema_name: Optional[str] = None,
     max_retries: int = 2,
+    use_cache: bool = True,
 ) -> str:
     selected_provider = (provider or get_llm_provider()).strip().lower()
     model = get_llm_model(selected_provider)
@@ -290,7 +291,12 @@ def _provider_generate(
     if not resolved_key or "your_" in resolved_key.casefold():
         raise RuntimeError(f"{env_key_name} is missing from the project .env file.")
     key_fingerprint = hashlib.sha256(resolved_key.encode("utf-8")).hexdigest()
-    return _cached_provider_generation(
+    generate = (
+        _cached_provider_generation
+        if use_cache
+        else _cached_provider_generation.__wrapped__
+    )
+    return generate(
         prompt,
         selected_provider,
         model,
@@ -311,6 +317,7 @@ def generate_text(
     system_instruction: Optional[str] = None,
     temperature: float = 0.2,
     max_retries: int = 2,
+    use_cache: bool = True,
 ) -> str:
     """Generate free-form text for RAG or chat using ``LLM_PROVIDER``.
 
@@ -323,6 +330,7 @@ def generate_text(
         system_instruction=system_instruction,
         temperature=temperature,
         max_retries=max_retries,
+        use_cache=use_cache,
     )
 
 
@@ -334,6 +342,7 @@ def generate_chat_answer(
     retrieved_recipes: list[dict],
     diet_restrictions: list[str],
     history: Optional[list[dict]] = None,
+    use_cache: bool = True,
 ) -> str:
     """Answer from retrieved recipes only, requiring a citation to a source."""
     if not retrieved_recipes:
@@ -341,6 +350,7 @@ def generate_chat_answer(
     response = generate_text(
         build_chat_prompt(question, retrieved_recipes, diet_restrictions, history),
         temperature=0.1,
+        use_cache=use_cache,
     ).strip()
     if response.casefold() == NO_CHAT_ANSWER.casefold():
         return NO_CHAT_ANSWER

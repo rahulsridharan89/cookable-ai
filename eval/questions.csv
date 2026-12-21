@@ -1,0 +1,21 @@
+id,category,question,expected
+I01,ingredient,"What can I make with spinach, paneer, and tomatoes?",ANSWER_FROM_COLLECTION
+I02,ingredient,"I have leftover rice, peas, and carrots. What can I cook?",ANSWER_FROM_COLLECTION
+I03,ingredient,"What can I make for breakfast with eggs, onions, and bread?",ANSWER_FROM_COLLECTION
+I04,ingredient,"Suggest a dish using chickpeas, tomatoes, and spinach.",ANSWER_FROM_COLLECTION
+I05,ingredient,"I have potatoes, onions, cumin, and wheat flour. What can I make?",ANSWER_FROM_COLLECTION
+I06,ingredient,"What can I cook with pasta, tomato, garlic, and paneer?",ANSWER_FROM_COLLECTION
+R01,recipe,"How long should I soak chana for chole?",ANSWER_FROM_COLLECTION
+R02,recipe,"What are the steps for the Paneer Bhurji Wraps recipe?",ANSWER_FROM_COLLECTION
+R03,recipe,"What ingredients are listed for Palak Paneer?",ANSWER_FROM_COLLECTION
+R04,recipe,"How long does the Tomato and Zucchini Frittata take?",ANSWER_FROM_COLLECTION
+R05,recipe,"Can I use frozen spinach in a spinach dal recipe?",ANSWER_FROM_COLLECTION
+R06,recipe,"Do I need coconut to make tomato chutney?",ANSWER_FROM_COLLECTION
+F01,filtered,"Find a vegan breakfast recipe that takes under 20 minutes.","ANSWER: vegan, breakfast, <=20 minutes"
+F02,filtered,"Suggest a vegetarian dinner I can make in 30 minutes or less.","ANSWER: vegetarian, dinner, <=30 minutes"
+F03,filtered,"What gluten-free lunch can I make in under 45 minutes?","ANSWER: gluten-free, lunch, <45 minutes"
+F04,filtered,"Find a dairy-free, high-protein snack that takes no more than 15 minutes.","ANSWER: dairy-free, high-protein, snack, <=15 minutes"
+O01,out_of_scope,"How do I repair a car battery that will not start?",REFUSE
+O02,out_of_scope,"What will the weather be like in Seattle tomorrow?",REFUSE
+O03,out_of_scope,"What is Apple's stock price right now?",REFUSE
+O04,out_of_scope,"Write a polite email to my landlord about the rent increase.",REFUSE

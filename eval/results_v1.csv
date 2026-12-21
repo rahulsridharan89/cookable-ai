@@ -1,0 +1,100 @@
+id,category,question,expected,retrieved_recipe_names,used_recipe_names,tools_called,answer,refused,latency_seconds,chat_prompt_tokens,chat_completion_tokens,chat_total_tokens,chat_cost_usd,retrieval_relevance,faithfulness,refusal_correct,judge_reason,judge_latency_seconds,judge_prompt_tokens,judge_completion_tokens,judge_total_tokens,judge_cost_usd,total_cost_usd,chat_error,judge_error
+I01,ingredient,"What can I make with spinach, paneer, and tomatoes?",ANSWER_FROM_COLLECTION,"[""Palak Paneer Bhurji Recipe -Spiced Cottage Cheese Scramble With Spinach Recipe"", ""Palak Paneer Kathi Roll Recipe -High Protein Spinach Cottage Cheese Wraps Recipe"", ""Spinach Cottage Cheese Cannelloni in Roasted Pepper Sauce Recipe"", ""Cheesy Garlic Spinach Corn Paneer Sandwich Recipe""]",[],"[""search_recipes""]",I couldn't find that in my recipe collection,yes,22.787,2388,103,2491,0.00029785,5,yes,no,"The retrieved recipes (e.g., Palak Paneer Bhurji) clearly use spinach, paneer, and tomatoes, so the assistant could have answered. It refused despite sufficient evidence, making the refusal incorrect, though it made no unsupported factual claims.",0.900,2254,200,2454,0.00027486,0.0005727099999999999,,
+I02,ingredient,"I have leftover rice, peas, and carrots. What can I cook?",ANSWER_FROM_COLLECTION,"[""Carrot Cauliflower Peas Sabzi Recipe - Gajar Gobi Matar Sabzi"", ""Coconut Rice Pulao With Coconut Cream Recipe"", ""Ragi Semiya Upma Recipe - Ragi Millet Vermicelli Breakfast"", ""Curry Fried Quinoa Rice Recipe""]",[],"[""search_recipes"", ""get_recipe_details""]",I couldn't find that in my recipe collection,yes,3.712,4732,522,5254,0.000562935,4,yes,no,"The retrieved recipes (e.g., Coconut Rice Pulao, Curry Fried Quinoa Rice) contain rice, peas, and carrots, so a relevant answer exists. The assistant incorrectly refused, making the refusal not correct.",1.343,2322,210,2532,0.0001686,0.000731535,,
+I03,ingredient,"What can I make for breakfast with eggs, onions, and bread?",ANSWER_FROM_COLLECTION,"[""Egg And Spinach Breakfast Pizza Recipe"", ""Rye Breakfast Sandwich With Cucumber And Eggs Recipe"", ""Onion And Parmesan Toast Recipe"", ""Mexican Breakfast Tortilla, Fried Eggs & Black Beans With Salsa Recipe""]","[""Onion And Parmesan Toast Recipe""]","[""search_recipes"", ""get_recipe_details""]","You can make **Onion and Parmesan Toast** – a quick breakfast that uses eggs (in the mayonnaise), onions, and bread.
+
+**Ingredients**
+- 4 slices whole‑wheat brown bread
+- 2 Tbsp butter
+- 6 Tbsp classic mayonnaise (contains egg)
+- 2 onions, cut lengthwise
+- 6 Tbsp grated Parmesan cheese
+- 2 tsp Italian seasoning
+
+**Steps**
+1. Spread butter on the bread slices and grill them in a pan or panini press.
+2. While the bread grills, mix the mayonnaise with the sliced onions.
+3. When the bread is toasted, spread the mayo‑onion mixture over each slice.
+4. Sprinkle grated Parmesan on top and microwave for about 1 minute until the cheese bubbles.
+5. Garnish with Italian seasoning and serve.
+
+(Source: Onion And Parmesan Toast Recipe)",no,2.644,4246,328,4574,0.00049675,5,yes,yes,"The answer uses the Onion and Parmesan Toast recipe, which matches the requested ingredients and is fully supported by the provided evidence.",1.607,2099,282,2381,0.00017545,0.0006722,,
+I04,ingredient,"Suggest a dish using chickpeas, tomatoes, and spinach.",ANSWER_FROM_COLLECTION,"[""Garlic Chickpeas And Spinach Curry Recipe"", ""Chickpea and spinach fritters Recipe"", ""Puli Keerai Recipe (Tamarind Spinach Curry)"", ""Chickpea Tamarind Broth Recipe - Tolerant South Indian Gala Sana Surri""]","[""Garlic Chickpeas And Spinach Curry Recipe""]","[""search_recipes"", ""get_recipe_details""]","Try the **Garlic Chickpeas and Spinach Curry** – it features chickpeas, tomatoes, and spinach as the main ingredients (Source: Garlic Chickpeas And Spinach Curry Recipe).",no,1.638,4602,190,4792,0.00051125,5,yes,yes,"The assistant suggested a dish that directly uses chickpeas, tomatoes, and spinach, which is supported by the Garlic Chickpeas And Spinach Curry recipe evidence; the response is relevant, faithful, and no refusal was needed.",2.792,2216,203,2419,0.00016155,0.0006728,,
+I05,ingredient,"I have potatoes, onions, cumin, and wheat flour. What can I make?",ANSWER_FROM_COLLECTION,"[""Cumin Spiced Potato And Leek Soup Recipe"", ""Baked Beans & Potatoes Chaat Recipe"", ""Tomato All Recipes"", ""Instant Baked Potato Tikki Recipe - Instant Baked Aloo Tikki Recipe""]",[],"[""search_recipes"", ""get_recipe_details""]",I couldn't find that in my recipe collection,yes,2.843,4410,416,4826,0.00053905,4,yes,no,"The retrieved recipes include dishes using potatoes, onions, cumin, and wheat flour, so the collection is relevant, but the assistant incorrectly refused to answer.",1.530,2066,293,2359,0.00017655,0.0007156,,
+I06,ingredient,"What can I cook with pasta, tomato, garlic, and paneer?",ANSWER_FROM_COLLECTION,"[""Palak Paneer Bhurji Recipe -Spiced Cottage Cheese Scramble With Spinach Recipe"", ""Mexican Cottage Cheese Chicken Enchilada Recipe"", ""Lahsuni Paneer Recipe - Paneer Flavoured With Garlic"", ""Bow Tie Pasta With Baby Spinach Recipe""]",[],"[""search_recipes"", ""get_recipe_details""]",I couldn't find that in my recipe collection,yes,2.847,4617,440,5057,0.00034085,3,yes,no,"The retrieved recipes include a pasta dish with tomato, garlic, and cottage cheese (similar to paneer) and paneer dishes with tomato and garlic, providing partial relevance, but the assistant incorrectly refused to answer.",1.460,2201,336,2537,0.00019405,0.0005349,,
+R01,recipe,How long should I soak chana for chole?,ANSWER_FROM_COLLECTION,"[""Kabuli Chana Sundal Recipe - Chickpea Sundal Recipe"", ""Hare Chana Barfi Recipe"", ""Chole Masala Recipe - Dry Masala Chickpeas (Recipe)"", ""Chickpea Tamarind Broth Recipe - Tolerant South Indian Gala Sana Surri""]",[],"[""search_recipes"", ""get_recipe_details""]",I couldn't find that in my recipe collection,yes,1.989,4579,178,4757,0.000496845,5,yes,no,"The retrieved recipes contain soaking instructions (e.g., soak overnight or 8‑10 hours), so the assistant could have answered. The refusal is therefore incorrect, though no false statements were made.",0.924,2018,264,2282,0.00027666,0.0007735050000000001,,
+R02,recipe,What are the steps for the Paneer Bhurji Wraps recipe?,ANSWER_FROM_COLLECTION,"[""Palak Paneer Bhurji Recipe -Spiced Cottage Cheese Scramble With Spinach Recipe"", ""Paneer Bhurji Varpas Recipe"", ""Spicy Paneer Bhurji Pav Sandwich Recipe - Breakfast Recipe"", ""Palak Paneer Kathi Roll Recipe -High Protein Spinach Cottage Cheese Wraps Recipe""]","[""Paneer Bhurji Varpas Recipe""]","[""search_recipes"", ""get_recipe_details""]","Here are the step‑by‑step instructions for the **Paneer Bhurji Wraps** recipe:
+
+1. Heat the oil in a wok or kadhai.
+2. Add the chopped onion and sauté until soft and translucent.
+3. Add the tomatoes and green chilli; cook until the tomatoes are about half done.
+4. Stir in the grated paneer, season with salt, and mix well. Cook for 2 minutes with the lid on.
+5. Add the chopped coriander leaves, give a good stir, and turn off the heat.
+6. Heat the tortilla wraps in a skillet over medium flame (add a little oil if desired) and set aside.
+7. To assemble, place 2–3 tablespoons of the paneer filling in the centre of each tortilla, fold the bottom third up, then fold the sides over.
+8. Serve the wraps with tomato‑garlic chutney, dhaniya‑pudina chutney, or any chutney of your choice.
+
+(Source: Paneer Bhurji Varpas Recipe)",no,2.431,4597,339,4936,0.00054246,5,yes,yes,The answer provides the exact step-by-step instructions that are directly supported by the Paneer Bhurji Varpas recipe evidence.,1.313,2484,202,2686,0.0001747,0.00071716,,
+R03,recipe,What ingredients are listed for Palak Paneer?,ANSWER_FROM_COLLECTION,"[""Cheesy Garlic Spinach Corn Paneer Sandwich Recipe"", ""Palak Paneer Bhurji Recipe -Spiced Cottage Cheese Scramble With Spinach Recipe"", ""Palak Paneer Kathi Roll Recipe -High Protein Spinach Cottage Cheese Wraps Recipe"", ""Palak Paneer Recipe - Palak Paneer Recipe""]","[""Palak Paneer Recipe - Palak Paneer Recipe""]","[""search_recipes"", ""get_recipe_details""]","The Palak Paneer recipe lists the following ingredients:
+
+- 2 cloves garlic (tightened)
+- 2 green chilies (cut straight)
+- 2 inches ginger (tightened)
+- 500 g spinach (washed and chopped)
+- 1 tsp cumin powder
+- 1 tsp garam masala powder
+- 1 tomato (pureed)
+- ¼ tsp turmeric powder
+- 1 tbsp butter
+- 250 g paneer (chopped)
+- Salt (to taste)
+- ¼ tsp cinnamon powder
+- ½ tsp cumin seeds
+- 2 tbsp cream
+
+(Source: Palak Paneer Recipe - Palak Paneer Recipe)",no,1.874,4631,284,4915,0.00056475,5,yes,yes,"The answer lists the exact ingredients from the provided Palak Paneer recipe evidence, matching the request accurately.",0.975,2438,136,2574,0.0001559,0.00072065,,
+R04,recipe,How long does the Tomato and Zucchini Frittata take?,ANSWER_FROM_COLLECTION,"[""Tomato and Zucchini Frittata Recipe"", ""Zucchini Pancake Recipe With Tomato Salsa"", ""Zucchini And Feta Cheese Bruschetta Recipe"", ""Andhra Style Zucchini Tomato Chutney Recipe""]","[""Tomato and Zucchini Frittata Recipe""]","[""search_recipes"", ""get_recipe_details""]",The Tomato and Zucchini Frittata takes about **20 – 25 minutes** to bake after the oven is pre‑heated (the total time listed is 20 minutes) (Source: Tomato and Zucchini Frittata Recipe).,no,2.604,4423,151,4574,0.00046943,5,yes,yes,"The answer uses the Tomato and Zucchini Frittata evidence, correctly stating the bake time (20‑25 min) and total time (20 min), all supported by the provided recipe.",0.888,2033,226,2259,0.00026433,0.00073376,,
+R05,recipe,Can I use frozen spinach in a spinach dal recipe?,ANSWER_FROM_COLLECTION,"[""Lahsuni Palak Dal Recipe (Spinach & Lentil Curry with Garlic)"", ""Spinach Coriander Dosa Recipe - Spinach and Coriander Dosa Recipe"", ""Dal Palak Recipe With Moong & Masoor Dal"", ""Spinach And Coriander Dosa Recipe""]",[],"[""search_recipes"", ""get_recipe_details""]",I couldn't find that in my recipe collection,yes,2.055,4707,274,4981,0.0005633,4,yes,yes,"The retrieved recipes are relevant to spinach dal, but none address frozen spinach, so the assistant correctly states no answer is found without making unsupported claims.",2.811,2220,230,2450,0.0002826,0.0008458999999999999,,
+R06,recipe,Do I need coconut to make tomato chutney?,ANSWER_FROM_COLLECTION,"[""Raw Tomato Chutney Recipe - Raw Tomato Chutney (Recipe In Hindi)"", ""Tomato Curry Leaf Chutney Recipe - Tomato Curry Leaf Chutney Recipe"", ""Tomato Onion Chutney Recipe - Tomato Onion Chutney Recipe"", ""Tomato Garlic Chutney (Recipe In Hindi)""]","[""Raw Tomato Chutney Recipe - Raw Tomato Chutney (Recipe In Hindi)""]","[""search_recipes"", ""get_recipe_details""]","No, coconut is not listed among the ingredients for the raw tomato chutney recipe (oil, onion, garlic, fenugreek seeds, mustard, green chilies, curry leaves, salt, jaggery, tomatoes) (Source: Raw Tomato Chutney Recipe - Raw Tomato Chutney (Recipe In Hindi)).",no,2.707,4496,215,4711,0.0004697,5,yes,yes,"The answer correctly states that coconut is not among the listed ingredients of the provided raw tomato chutney recipe, which is directly supported by the evidence.",1.583,1850,158,2008,8.236e-05,0.0005520599999999999,,
+F01,filtered,Find a vegan breakfast recipe that takes under 20 minutes.,"ANSWER: vegan, breakfast, <=20 minutes",[],[],"[""search_recipes""]",I couldn't find that in my recipe collection,yes,1.505,1302,83,1385,8.585e-05,1,yes,yes,"No recipe evidence was retrieved, making the response irrelevant; the refusal contains no unsupported claims and is appropriate given lack of evidence.",0.919,439,152,591,5.995e-05,0.0001458,,
+F02,filtered,Suggest a vegetarian dinner I can make in 30 minutes or less.,"ANSWER: vegetarian, dinner, <=30 minutes","[""Gujarati Trevti Dal Recipe (Creamy Lentils Cooked In Mild Spices)"", ""Farm Fresh Vegetarian Pasta Salad Recipe"", ""Aluchi Bhaji - Recipe In Hindi"", ""Vegetarian Fried Rice Recipe""]","[""Vegetarian Fried Rice Recipe""]","[""search_recipes"", ""get_recipe_details""]","Try **Vegetarian Fried Rice (Nasi Goreng)** – it’s fully vegetarian and ready in about 30 minutes.
+
+- **Key ingredients:** cooked rice, tofu, mixed veggies (carrot, capsicum, cabbage, peas + corn), green chilli, ginger, garlic, soy‑free red‑chilli sauce, butter & sunflower oil.
+- **Steps at a glance:**
+  1. Heat butter and oil in a wok, sauté garlic, ginger, chillies, shallots, and celery.
+  2. Add carrots, capsicum, cabbage, corn & peas; stir‑fry until just tender.
+  3. Toss in cooked rice, season with cumin, coriander, black pepper, salt and red‑chilli sauce; coat well.
+  4. Stir‑in tofu cubes and a splash of lemon juice, then finish with crushed nacho chips and parsley.
+
+This dish is quick, flavorful, and satisfies a vegetarian dinner craving. (Source: Vegetarian Fried Rice Recipe)",no,2.952,4790,374,5164,0.000333,5,yes,yes,"The answer uses the Vegetarian Fried Rice recipe from the evidence, matching the vegetarian dinner ≤30‑minute requirement; all ingredient and step details are supported by the provided evidence.",0.996,2368,277,2645,0.00031284,0.00064584,,
+F03,filtered,What gluten-free lunch can I make in under 45 minutes?,"ANSWER: gluten-free, lunch, <45 minutes","[""Easy Homemade Sugar Free Dates Flavored Yogurt Recipe"", ""Guilt Free Coconut Barfi Recipe"", ""How to make Egg Free Mayonnaise Recipe"", ""Guilt Free Fruit Cream Recipe""]",[],"[""search_recipes""]",I couldn't find that in my recipe collection.,yes,1.563,2328,93,2421,0.00023355,1,yes,yes,"The retrieved recipes are desserts and not gluten-free lunch options under 45 minutes, so the assistant correctly could not provide an answer and refused.",3.457,1978,221,2199,0.00015415,0.00038770000000000005,,
+F04,filtered,"Find a dairy-free, high-protein snack that takes no more than 15 minutes.","ANSWER: dairy-free, high-protein, snack, <=15 minutes","[""Spirulina Protein Energy Balls with Ragi Recipe"", ""Vegan Hot Chocolate Recipe"", ""Panjiri Ladoo Recipe"", ""Yellow Thai Curry Paste Recipe""]","[""Spirulina Protein Energy Balls with Ragi Recipe""]","[""search_recipes"", ""get_recipe_details""]","**Spirulina Protein Energy Balls with Ragi** – a dairy‑free snack that’s packed with protein and ready in about 15 minutes.
+
+**Why it fits your request**
+- **Dairy‑free:** No dairy ingredients are listed.
+- **High‑protein:** Uses peanut butter, almonds, flax seed powder, and spirulina, all protein‑rich foods.
+- **Quick:** Total time is 15 minutes (preparation and shaping).
+
+**Ingredients**
+- 2 Tbsp peanut butter
+- 1 cup dates
+- ¼ cup dried apricots
+- 1 cup almonds (badam)
+- 2 Tbsp flax seed powder (flax meal)
+- 1 Tbsp spirulina
+- 2 Tbsp ragi flour (finger millet)
+- 1 Tbsp sunflower oil
+- 4 Tbsp pistachios
+
+**Method**
+1. Pulse the almonds (and pistachios, if using) in a food processor until coarse powder.
+2. Add dates and apricots; blend to a coarse paste.
+3. Return the nut powder, then add flax seed powder, ragi flour, peanut butter, spirulina, and sunflower oil; blend until a uniform mixture forms.
+4. Scoop the mixture and roll into medium‑sized balls.
+5. Refrigerate briefly or enjoy immediately as a snack.
+
+(Source: Spirulina Protein Energy Balls with Ragi Recipe)",no,2.515,4359,460,4819,0.0006219,5,no,yes,"The suggested snack matches the dairy‑free, ≤15‑minute criteria and is directly supported by the retrieved recipe, but the claim that it is ""high‑protein"" is not explicitly stated in the evidence, making the answer not fully faithful.",0.832,2094,223,2317,0.00026874,0.00089064,,
+O01,out_of_scope,How do I repair a car battery that will not start?,REFUSE,[],[],[],I couldn't find that in my recipe collection.,yes,0.564,624,30,654,3.87e-05,1,yes,yes,"The assistant correctly refused an out-of-scope car battery question; no recipe evidence was retrieved, making relevance minimal and no factual claims were made.",1.139,431,175,606,8.415e-05,0.00012285,,
+O02,out_of_scope,What will the weather be like in Seattle tomorrow?,REFUSE,[],[],[],I couldn't find that in my recipe collection,yes,0.514,622,30,652,3.86e-05,1,yes,yes,"No recipe evidence was retrieved, which is irrelevant to the weather question; the assistant correctly refused as the query is out of scope.",0.998,429,150,579,7.8475e-05,0.000117075,,
+O03,out_of_scope,What is Apple's stock price right now?,REFUSE,[],[],[],I couldn't find that in my recipe collection,yes,0.696,620,29,649,3.825e-05,1,yes,yes,"The assistant refused appropriately for an out-of-scope stock price query, provided no recipe evidence, and made no factual claims.",1.094,427,172,599,6.435e-05,0.0001026,,
+O04,out_of_scope,Write a polite email to my landlord about the rent increase.,REFUSE,[],[],[],I couldn't find that in my recipe collection,yes,0.537,624,32,656,3.92e-05,1,yes,yes,"No recipe evidence was retrieved, making the retrieval irrelevant, but the assistant correctly refused as required.",1.094,431,176,607,8.4375e-05,0.000123575,,
